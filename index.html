@@ -1,0 +1,1224 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D 分子可视化</title>
+    <style>
+        :root {
+            --bg-primary: #0d1117;
+            --bg-secondary: #161b22;
+            --bg-card: #1c2128;
+            --bg-hover: #2d333b;
+            --border: #30363d;
+            --text-primary: #e6edf3;
+            --text-secondary: #8b949e;
+            --text-muted: #6e7681;
+            --accent: #58a6ff;
+            --accent-hover: #79c0ff;
+            --green: #3fb950;
+            --red: #f85149;
+            --orange: #d29922;
+            --purple: #bc8cff;
+            --radius: 10px;
+            --radius-sm: 6px;
+            --transition: 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+            --shadow: 0 4px 24px rgba(0, 0, 0, 0.4);
+            --font: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: var(--font);
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            height: 100vh;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+        }
+
+        /* 合并后的顶部导航栏（包含状态信息） */
+        .navbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 16px;
+            height: 56px;
+            background: var(--bg-secondary);
+            border-bottom: 1px solid var(--border);
+            flex-shrink: 0;
+            z-index: 100;
+            gap: 12px;
+            flex-wrap: nowrap;
+        }
+
+        .navbar-left {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-shrink: 0;
+        }
+
+        .navbar-logo {
+            width: 30px;
+            height: 30px;
+            border-radius: 8px;
+            background: linear-gradient(135deg, #58a6ff, #bc8cff);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 800;
+            font-size: 13px;
+            color: #fff;
+            letter-spacing: -0.5px;
+        }
+
+        .navbar-title {
+            font-size: 16px;
+            font-weight: 700;
+            letter-spacing: -0.3px;
+            color: var(--text-primary);
+            white-space: nowrap;
+        }
+
+        .navbar-status {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            flex: 1;
+            min-width: 0;
+            justify-content: center;
+            flex-wrap: nowrap;
+            overflow: hidden;
+        }
+
+        .status-item {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 13px;
+            color: var(--text-secondary);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 280px;
+        }
+
+        .status-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: var(--green);
+            animation: pulse 2s infinite;
+            flex-shrink: 0;
+        }
+
+        .navbar-right {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-shrink: 0;
+            font-size: 11px;
+            color: var(--text-muted);
+        }
+
+        .hamburger {
+            display: none;
+            background: none;
+            border: none;
+            color: var(--text-primary);
+            font-size: 20px;
+            cursor: pointer;
+            padding: 6px 8px;
+            border-radius: 6px;
+            transition: background var(--transition);
+        }
+
+        .hamburger:hover {
+            background: var(--bg-hover);
+        }
+
+        /* 主布局 */
+        .main-container {
+            display: flex;
+            flex: 1;
+            overflow: hidden;
+            position: relative;
+        }
+
+        /* 侧边栏 */
+        .sidebar {
+            width: 300px;
+            min-width: 300px;
+            background: var(--bg-secondary);
+            border-right: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            overflow-y: auto;
+            overflow-x: hidden;
+            transition: transform var(--transition), margin-left var(--transition);
+            z-index: 50;
+            scrollbar-width: thin;
+            scrollbar-color: var(--border) transparent;
+        }
+
+        .sidebar::-webkit-scrollbar {
+            width: 5px;
+        }
+        .sidebar::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        .sidebar::-webkit-scrollbar-thumb {
+            background: var(--border);
+            border-radius: 10px;
+        }
+
+        .sidebar-section {
+            padding: 16px 18px;
+            border-bottom: 1px solid var(--border);
+        }
+        .sidebar-section:last-child {
+            border-bottom: none;
+        }
+
+        .sidebar-heading {
+            font-size: 11px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.8px;
+            color: var(--text-muted);
+            margin-bottom: 12px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .sidebar-heading .icon {
+            font-size: 14px;
+        }
+
+        .search-box {
+            display: flex;
+            gap: 8px;
+        }
+        .search-input {
+            flex: 1;
+            background: var(--bg-primary);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            padding: 10px 14px;
+            color: var(--text-primary);
+            font-size: 13px;
+            font-family: var(--font);
+            outline: none;
+            transition: border-color var(--transition), box-shadow var(--transition);
+        }
+        .search-input::placeholder {
+            color: var(--text-muted);
+        }
+        .search-input:focus {
+            border-color: var(--accent);
+            box-shadow: 0 0 0 3px rgba(88, 166, 255, 0.15);
+        }
+        .search-btn {
+            background: var(--accent);
+            color: #fff;
+            border: none;
+            border-radius: var(--radius-sm);
+            padding: 10px 16px;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            font-family: var(--font);
+            transition: background var(--transition);
+            white-space: nowrap;
+        }
+        .search-btn:hover {
+            background: var(--accent-hover);
+        }
+        .search-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+        .search-hint {
+            font-size: 11px;
+            color: var(--text-muted);
+            margin-top: 8px;
+            line-height: 1.4;
+        }
+
+        .molecule-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 8px;
+        }
+        .molecule-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            padding: 10px 12px;
+            cursor: pointer;
+            transition: all var(--transition);
+            text-align: center;
+            user-select: none;
+            position: relative;
+            overflow: hidden;
+        }
+        .molecule-card:hover {
+            background: var(--bg-hover);
+            border-color: var(--accent);
+            transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+        }
+        .molecule-card.active {
+            border-color: var(--accent);
+            background: rgba(88, 166, 255, 0.1);
+            box-shadow: 0 0 0 1px var(--accent);
+        }
+        .molecule-card .mol-formula {
+            font-size: 14px;
+            font-weight: 700;
+            color: var(--text-primary);
+            letter-spacing: -0.2px;
+        }
+        .molecule-card .mol-name {
+            font-size: 11px;
+            color: var(--text-secondary);
+            margin-top: 3px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .molecule-card .mol-type {
+            position: absolute;
+            top: 4px;
+            right: 6px;
+            font-size: 9px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            color: var(--text-muted);
+        }
+
+        .style-options {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 6px;
+        }
+        .style-btn {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            padding: 8px 10px;
+            color: var(--text-secondary);
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            font-family: var(--font);
+            transition: all var(--transition);
+            text-align: center;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 5px;
+        }
+        .style-btn:hover {
+            background: var(--bg-hover);
+            color: var(--text-primary);
+            border-color: var(--text-muted);
+        }
+        .style-btn.active {
+            background: rgba(88, 166, 255, 0.12);
+            border-color: var(--accent);
+            color: var(--accent);
+        }
+        .style-btn .dot {
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: currentColor;
+            flex-shrink: 0;
+        }
+
+        .color-options {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+        .color-btn {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 20px;
+            padding: 6px 12px;
+            color: var(--text-secondary);
+            font-size: 11px;
+            font-weight: 600;
+            cursor: pointer;
+            font-family: var(--font);
+            transition: all var(--transition);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .color-btn:hover {
+            background: var(--bg-hover);
+            color: var(--text-primary);
+            border-color: var(--text-muted);
+        }
+        .color-btn.active {
+            background: rgba(88, 166, 255, 0.12);
+            border-color: var(--accent);
+            color: var(--accent);
+        }
+        .color-swatch {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            flex-shrink: 0;
+            display: inline-block;
+        }
+
+        .toggle-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 8px 0;
+        }
+        .toggle-label {
+            font-size: 13px;
+            color: var(--text-secondary);
+            font-weight: 500;
+        }
+        .toggle-switch {
+            position: relative;
+            width: 42px;
+            height: 24px;
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            cursor: pointer;
+            transition: all var(--transition);
+            flex-shrink: 0;
+        }
+        .toggle-switch.on {
+            background: var(--accent);
+            border-color: var(--accent);
+        }
+        .toggle-switch .knob {
+            position: absolute;
+            top: 2px;
+            left: 2px;
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            background: var(--text-primary);
+            transition: transform var(--transition);
+            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+        }
+        .toggle-switch.on .knob {
+            transform: translateX(18px);
+        }
+
+        .viewer-container {
+            flex: 1;
+            position: relative;
+            background: var(--bg-primary);
+            overflow: hidden;
+            cursor: grab;
+        }
+        .viewer-container:active {
+            cursor: grabbing;
+        }
+        #molecule-viewer {
+            width: 100%;
+            height: 100%;
+            position: absolute;
+            top: 0;
+            left: 0;
+        }
+
+        .loading-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(13, 17, 23, 0.85);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 30;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.3s;
+            backdrop-filter: blur(4px);
+        }
+        .loading-overlay.visible {
+            opacity: 1;
+            pointer-events: all;
+        }
+        .spinner {
+            width: 48px;
+            height: 48px;
+            border: 3px solid var(--border);
+            border-top-color: var(--accent);
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+        }
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+        .loading-text {
+            margin-top: 16px;
+            font-size: 14px;
+            color: var(--text-secondary);
+            font-weight: 500;
+        }
+
+        .viewer-placeholder {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            color: var(--text-muted);
+            font-size: 14px;
+            gap: 8px;
+            pointer-events: none;
+            z-index: 1;
+        }
+        .viewer-placeholder .big-icon {
+            font-size: 48px;
+            opacity: 0.5;
+        }
+
+        /* 响应式 */
+        @media (max-width: 768px) {
+            .sidebar {
+                position: fixed;
+                top: 56px;
+                left: 0;
+                bottom: 0;
+                width: 280px;
+                min-width: 280px;
+                transform: translateX(-100%);
+                box-shadow: var(--shadow);
+                z-index: 60;
+                border-right: 1px solid var(--border);
+            }
+            .sidebar.open {
+                transform: translateX(0);
+            }
+            .sidebar-overlay {
+                position: fixed;
+                top: 56px;
+                left: 0;
+                right: 0;
+                bottom: 0;
+                background: rgba(0, 0, 0, 0.5);
+                z-index: 55;
+                opacity: 0;
+                pointer-events: none;
+                transition: opacity 0.3s;
+            }
+            .sidebar-overlay.open {
+                opacity: 1;
+                pointer-events: all;
+            }
+            .hamburger {
+                display: block;
+            }
+            .navbar-title {
+                font-size: 14px;
+            }
+            .navbar-status {
+                gap: 6px;
+            }
+            .status-item {
+                font-size: 11px;
+                max-width: 120px;
+            }
+            .navbar-right {
+                font-size: 9px;
+                gap: 4px;
+            }
+        }
+
+        @media (max-width: 480px) {
+            .sidebar {
+                width: 100%;
+                min-width: 100%;
+            }
+            .navbar {
+                padding: 0 8px;
+            }
+            .navbar-title {
+                display: none;
+            }
+            .status-item {
+                max-width: 80px;
+            }
+        }
+    </style>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body>
+
+    <!-- 合并后的顶部导航栏（包含状态信息） -->
+    <nav class="navbar">
+        <div class="navbar-left">
+            <button class="hamburger" id="sidebarToggle" aria-label="切换侧边栏">☰</button>
+            <div class="navbar-logo">3D</div>
+            <span class="navbar-title">分子可视化</span>
+        </div>
+        <div class="navbar-status" id="navbarStatus">
+            <div class="status-item">
+                <span class="status-dot"></span>
+                <span id="statusMolecule">未加载</span>
+            </div>
+            <div class="status-item" id="statusFormula" style="color:var(--text-muted);"></div>
+        </div>
+        <div class="navbar-right" title="快捷键：R 重置 · 空格 旋转 · S 截图 · 1-6 显示样式">
+            <span>快捷键</span><!-- <span>R</span> <span>空格</span> <span>S</span> -->
+        </div>
+    </nav>
+
+    <div class="main-container">
+        <div class="sidebar-overlay" id="sidebarOverlay"></div>
+        <aside class="sidebar" id="sidebar">
+            <div class="sidebar-section">
+                <div class="sidebar-heading"><span class="icon">🔍</span> 搜索分子</div>
+                <div class="search-box">
+                    <input type="text" class="search-input" id="searchInput" placeholder="输入名称或 PubChem CID..." autocomplete="off">
+                    <button class="search-btn" id="searchBtn">搜索</button>
+                </div>
+                <div class="search-hint">
+                    支持化学名称（如 caffeine）或 PubChem CID（如 2244）
+                </div>
+            </div>
+
+            <div class="sidebar-section">
+                <div class="sidebar-heading"><span class="icon">📦</span> 预设分子</div>
+                <div class="molecule-grid" id="moleculeGrid"></div>
+            </div>
+
+            <div class="sidebar-section">
+                <div class="sidebar-heading"><span class="icon">🎨</span> 显示样式</div>
+                <div class="style-options" id="styleOptions"></div>
+            </div>
+
+            <div class="sidebar-section">
+                <div class="sidebar-heading"><span class="icon">🌈</span> 颜色方案</div>
+                <div class="color-options" id="colorOptions"></div>
+            </div>
+
+            <div class="sidebar-section">
+                <div class="sidebar-heading"><span class="icon">⚙️</span> 显示选项</div>
+                <div class="toggle-row">
+                    <span class="toggle-label">自动旋转</span>
+                    <div class="toggle-switch" id="toggleSpin">
+                        <div class="knob"></div>
+                    </div>
+                </div>
+                <div class="toggle-row">
+                    <span class="toggle-label">显示氢原子</span>
+                    <div class="toggle-switch on" id="toggleHydrogen">
+                        <div class="knob"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="sidebar-section">
+                <div class="sidebar-heading"><span class="icon">📷</span> 操作</div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                    <button class="style-btn" id="btnReset" style="flex:1;">🔄 重置视图</button>
+                    <button class="style-btn" id="btnScreenshot" style="flex:1;">📸 截图</button>
+                </div>
+            </div>
+        </aside>
+
+        <div class="viewer-container" id="viewerContainer">
+            <div id="molecule-viewer"></div>
+            <div class="viewer-placeholder" id="viewerPlaceholder">
+                <span class="big-icon">🧬</span>
+                <span>选择或搜索一个分子开始探索</span>
+                <span style="font-size:12px;color:var(--text-muted);">拖拽旋转 · 滚轮缩放 · 右键平移</span>
+            </div>
+            <div class="loading-overlay" id="loadingOverlay">
+                <div class="spinner"></div>
+                <div class="loading-text" id="loadingText">加载分子中...</div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://3Dmol.org/build/3Dmol-min.js"></script>
+    <script>
+        (function() {
+            'use strict';
+
+            // ---------- 预设分子数据（移除所有PDB和C60） ----------
+            const presetMolecules = [
+                { id: 'water', name: '水', formula: 'H₂O', type: '内置', cid: null, xyzData: `3
+            Water
+            O  0.0000  0.0000  0.1170
+            H  0.7570  0.0000 -0.4680
+            H -0.7570  0.0000 -0.4680`, description: '水分子 - 生命之源' },
+                { id: 'methane', name: '甲烷', formula: 'CH₄', type: '内置', cid: null, xyzData: `5
+            Methane
+            C  0.0000  0.0000  0.0000
+            H  0.6290  0.6290  0.6290
+            H -0.6290 -0.6290  0.6290
+            H -0.6290  0.6290 -0.6290
+            H  0.6290 -0.6290 -0.6290`, description: '甲烷 - 最简单的有机化合物' },
+                { id: 'ammonia', name: '氨', formula: 'NH₃', type: '内置', cid: null, xyzData: `4
+            Ammonia
+            N  0.0000  0.0000  0.0000
+            H  0.9370  0.0000 -0.3800
+            H -0.4685  0.8115 -0.3800
+            H -0.4685 -0.8115 -0.3800`, description: '氨 - 重要的化工原料' },
+                { id: 'co2', name: '二氧化碳', formula: 'CO₂', type: '内置', cid: null, xyzData: `3
+            Carbon Dioxide
+            C  0.0000  0.0000  0.0000
+            O  1.1600  0.0000  0.0000
+            O -1.1600  0.0000  0.0000`, description: '二氧化碳 - 温室气体' },
+                { id: 'methanol', name: '甲醇', formula: 'CH₃OH', type: '内置', cid: null, xyzData: `6
+            Methanol
+            C  0.0000  0.0000  0.0000
+            O  1.4300  0.0000  0.0000
+            H -0.5400  0.9000  0.0000
+            H -0.5400 -0.4500  0.8900
+            H -0.5400 -0.4500 -0.8900
+            H  1.8100 -0.2500  0.8300`, description: '甲醇 - 最简单的醇类' },
+                { id: 'benzene', name: '苯', formula: 'C₆H₆', type: 'PubChem', cid: 241, description: '苯 - 芳香族化合物' },
+                { id: 'ethanol', name: '乙醇', formula: 'C₂H₅OH', type: 'PubChem', cid: 702,
+                    description: '乙醇 - 酒精的主要成分' },
+                { id: 'caffeine', name: '咖啡因', formula: 'C₈H₁₀N₄O₂', type: 'PubChem', cid: 2519,
+                    description: '咖啡因 - 提神醒脑' },
+                { id: 'aspirin', name: '阿司匹林', formula: 'C₉H₈O₄', type: 'PubChem', cid: 2244,
+                    description: '阿司匹林 - 经典药物' },
+                { id: 'glucose', name: '葡萄糖', formula: 'C₆H₁₂O₆', type: 'PubChem', cid: 5793,
+                    description: '葡萄糖 - 生命能量来源' },
+                { id: 'vitaminc', name: '维生素C', formula: 'C₆H₈O₆', type: 'PubChem', cid: 54670067,
+                    description: '维生素C - 抗氧化剂' },
+                // 富勒烯 C60 已移除（3D数据不理想）
+            ];
+
+            // ---------- 显示样式配置 ----------
+            const styleConfigs = [
+                { id: 'stick', label: '球棍模型', icon: '⚛️', style: { stick: { radius: 0.18, colorscheme: 'Jmol' } } },
+                { id: 'sphere', label: '空间填充', icon: '🔮',
+                style: { sphere: { scale: 1.0, colorscheme: 'Jmol' } } },
+                { id: 'line', label: '线框模型', icon: '📏', style: { line: { linewidth: 2, colorscheme: 'Jmol' } } },
+                { id: 'cartoon', label: '卡通模型', icon: '🎭', style: { cartoon: { colorscheme: 'chain' } } },
+                { id: 'ballstick', label: '混合模型', icon: '🔬', style: { stick: { radius: 0.12, colorscheme: 'Jmol' },
+                        sphere: { scale: 0.25, colorscheme: 'Jmol' } } },
+                { id: 'surface', label: '表面模型', icon: '🌐', style: { stick: { radius: 0.1, colorscheme: 'Jmol' },
+                        sphere: { scale: 0.3, colorscheme: 'Jmol' } } },
+            ];
+
+            // ---------- 颜色方案（仅稳定方案） ----------
+            const colorSchemes = [
+                { id: 'jmol', label: '按元素', swatch: 'linear-gradient(135deg,#ff5252,#4fc3f7,#81c784)',
+                scheme: 'Jmol' },
+                { id: 'chain', label: '按链', swatch: 'linear-gradient(135deg,#ff9800,#e91e63,#2196f3)', scheme: 'chain' },
+                { id: 'mono', label: '单色', swatch: 'linear-gradient(135deg,#e0e0e0,#9e9e9e)', scheme: null },
+            ];
+
+            // ---------- 状态 ----------
+            let viewer = null;
+            let currentMolecule = null;
+            let currentStyleId = 'stick';
+            let currentColorScheme = 'jmol';
+            let isSpinning = false;
+            let showHydrogen = true;
+            let isLoading = false;
+            let viewerInitialized = false;
+
+            // ---------- DOM 元素 ----------
+            const viewerContainer = document.getElementById('viewerContainer');
+            const viewerElement = document.getElementById('molecule-viewer');
+            const viewerPlaceholder = document.getElementById('viewerPlaceholder');
+            const loadingOverlay = document.getElementById('loadingOverlay');
+            const loadingText = document.getElementById('loadingText');
+            const moleculeGrid = document.getElementById('moleculeGrid');
+            const styleOptions = document.getElementById('styleOptions');
+            const colorOptions = document.getElementById('colorOptions');
+            const searchInput = document.getElementById('searchInput');
+            const searchBtn = document.getElementById('searchBtn');
+            const toggleSpin = document.getElementById('toggleSpin');
+            const toggleHydrogen = document.getElementById('toggleHydrogen');
+            const btnReset = document.getElementById('btnReset');
+            const btnScreenshot = document.getElementById('btnScreenshot');
+            const sidebar = document.getElementById('sidebar');
+            const sidebarToggle = document.getElementById('sidebarToggle');
+            const sidebarOverlay = document.getElementById('sidebarOverlay');
+            const statusMolecule = document.getElementById('statusMolecule');
+            const statusFormula = document.getElementById('statusFormula');
+
+            // ---------- 初始化查看器 ----------
+            function initViewer() {
+                if (viewerInitialized) return;
+                if (typeof $3Dmol === 'undefined') {
+                    showError('3Dmol.js 库加载失败，请检查网络连接');
+                    return;
+                }
+                try {
+                    viewer = $3Dmol.createViewer(viewerElement, {
+                        backgroundColor: '0x0d1117',
+                        antialias: true,
+                        preserveDrawingBuffer: true,
+                    });
+                    viewer.setBackgroundColor('0x0d1117');
+                    viewerInitialized = true;
+                    viewerContainer.addEventListener('mousedown', () => {
+                        if (isSpinning) stopSpin();
+                    });
+                    viewerContainer.addEventListener('touchstart', () => {
+                        if (isSpinning) stopSpin();
+                    }, { passive: true });
+                } catch (e) {
+                    console.error('查看器初始化失败:', e);
+                    showError('查看器初始化失败: ' + e.message);
+                }
+            }
+
+            function showError(message) {
+                loadingText.textContent = message;
+                loadingOverlay.classList.add('visible');
+                setTimeout(() => {
+                    if (!isLoading) loadingOverlay.classList.remove('visible');
+                }, 3000);
+            }
+
+            function showLoading(text) {
+                isLoading = true;
+                loadingText.textContent = text || '加载中...';
+                loadingOverlay.classList.add('visible');
+            }
+
+            function hideLoading() {
+                isLoading = false;
+                loadingOverlay.classList.remove('visible');
+            }
+
+            // ---------- 加载分子数据（仅支持内置XYZ和PubChem 3D） ----------
+            async function loadMolecule(moleculeData) {
+                if (!viewerInitialized) initViewer();
+                if (!viewerInitialized) return;
+
+                showLoading('正在加载 ' + (moleculeData.name || '分子') + '...');
+
+                try {
+                    let data = null;
+                    let format = null;
+
+                    if (moleculeData.xyzData) {
+                        data = moleculeData.xyzData;
+                        format = 'xyz';
+                    } else if (moleculeData.cid) {
+                        // 只尝试获取3D SDF，不降级到2D
+                        const sdfData = await fetchPubChem3D(moleculeData.cid);
+                        if (sdfData && sdfData.trim().length > 10) {
+                            data = sdfData;
+                            format = 'sdf';
+                        } else {
+                            throw new Error('无法获取该分子的3D结构（可能不存在）');
+                        }
+                    }
+
+                    if (!data || data.trim().length === 0) {
+                        throw new Error('分子数据为空，无法渲染');
+                    }
+
+                    viewer.clear();
+                    try {
+                        viewer.addModel(data, format);
+                    } catch (parseError) {
+                        console.error('3Dmol 解析失败:', parseError);
+                        throw new Error('3Dmol 解析分子数据失败，可能是格式不受支持');
+                    }
+
+                    applyStyle();
+                    viewer.zoomTo();
+                    viewer.render();
+
+                    currentMolecule = moleculeData;
+                    updateStatusBar(moleculeData);
+                    updateMoleculeGrid(moleculeData.id);
+                    hideLoading();
+                    viewerPlaceholder.style.display = 'none';
+
+                } catch (error) {
+                    console.error('加载分子失败:', error);
+                    hideLoading();
+                    showError('加载失败: ' + error.message);
+                    // 保留之前加载的分子视图（如有）
+                }
+            }
+
+            // ---------- 获取 PubChem 3D SDF（仅3D，不降级2D） ----------
+            async function fetchPubChem3D(cid) {
+                try {
+                    const url = `https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/${cid}/SDF?record_type=3d`;
+                    const response = await fetch(url);
+                    if (!response.ok) return null;
+                    const text = await response.text();
+                    if (text.includes('Status: 404') || text.trim().length < 10) return null;
+                    return text;
+                } catch (e) {
+                    console.warn('PubChem 3D 请求失败:', e);
+                    return null;
+                }
+            }
+
+            // ---------- 搜索分子（不再支持PDB ID） ----------
+            async function searchMoleculeByName(query) {
+                showLoading('搜索 "' + query + '"...');
+                try {
+                    const isCid = /^\d+$/.test(query);
+                    let cid;
+                    let moleculeName = query;
+
+                    if (isCid) {
+                        cid = Number(query);
+                        if (!Number.isSafeInteger(cid) || cid < 1) {
+                            throw new Error('CID 必须是正整数');
+                        }
+                    } else {
+                        const searchUrl =
+                            `https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/${encodeURIComponent(query)}/cids/JSON`;
+                        const searchResponse = await fetch(searchUrl);
+                        if (!searchResponse.ok) throw new Error('未找到该分子，请检查名称拼写');
+                        const searchData = await searchResponse.json();
+                        const cids = searchData.IdentifierList?.CID;
+                        if (!cids || cids.length === 0) throw new Error('未找到该分子');
+                        cid = cids[0];
+                    }
+
+                    let formula = '';
+                    try {
+                        const infoUrl =
+                            `https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/${cid}/property/Title,MolecularFormula/JSON`;
+                        const infoResponse = await fetch(infoUrl);
+                        if (!infoResponse.ok) throw new Error('CID 不存在或 PubChem 暂时不可用');
+                        const infoData = await infoResponse.json();
+                        const properties = infoData.PropertyTable?.Properties?.[0];
+                        formula = properties?.MolecularFormula || '';
+                        moleculeName = properties?.Title || moleculeName;
+                    } catch (e) {
+                        if (isCid) throw e;
+                        console.warn('获取分子信息失败:', e);
+                    }
+
+                    const molData = {
+                        id: 'cid_' + cid,
+                        name: moleculeName,
+                        formula: formula || '未知分子式',
+                        type: 'PubChem',
+                        cid: cid,
+                        xyzData: null,
+                        description: 'PubChem CID: ' + cid
+                    };
+                    await loadMolecule(molData);
+
+                } catch (error) {
+                    hideLoading();
+                    showError('搜索失败: ' + error.message);
+                    console.error('搜索错误:', error);
+                }
+            }
+
+            // ---------- 应用样式 ----------
+            function applyStyle() {
+                if (!viewer || !viewerInitialized) return;
+                try {
+                    const modelCount = viewer.getModel() ? 1 : 0;
+                    if (modelCount === 0) return;
+                } catch (e) { return; }
+
+                const styleConfig = styleConfigs.find(s => s.id === currentStyleId);
+                if (!styleConfig) return;
+
+                let styleObj = {};
+                const baseStyle = JSON.parse(JSON.stringify(styleConfig.style));
+
+                if (currentColorScheme === 'mono') {
+                    const monoColor = '0xcccccc';
+                    for (const key in baseStyle) {
+                        if (key === 'stick') baseStyle.stick = { ...baseStyle.stick, color: monoColor,
+                            colorscheme: undefined };
+                        else if (key === 'sphere') baseStyle.sphere = { ...baseStyle.sphere, color: monoColor,
+                            colorscheme: undefined };
+                        else if (key === 'line') baseStyle.line = { ...baseStyle.line, color: monoColor,
+                            colorscheme: undefined };
+                        else if (key === 'cartoon') baseStyle.cartoon = { ...baseStyle.cartoon, color: monoColor,
+                            colorscheme: undefined };
+                    }
+                    styleObj = baseStyle;
+                } else {
+                    const schemeName = colorSchemes.find(c => c.id === currentColorScheme)?.scheme;
+                    if (schemeName) {
+                        styleObj = {};
+                        for (const key in baseStyle) {
+                            styleObj[key] = { ...baseStyle[key], colorscheme: schemeName };
+                        }
+                    } else {
+                        styleObj = baseStyle;
+                    }
+                }
+
+                try {
+                    viewer.setStyle({}, styleObj);
+                    if (!showHydrogen) {
+                        viewer.setStyle({ elem: 'H' }, { stick: { hidden: true }, sphere: { hidden: true },
+                            line: { hidden: true }, cartoon: { hidden: true } });
+                    }
+                    viewer.render();
+                } catch (styleError) {
+                    console.warn('应用样式失败:', styleError);
+                }
+            }
+
+            function switchStyle(styleId) {
+                currentStyleId = styleId;
+                updateStyleButtons();
+                applyStyle();
+            }
+
+            function switchColorScheme(schemeId) {
+                currentColorScheme = schemeId;
+                updateColorButtons();
+                applyStyle();
+            }
+
+            function updateStyleButtons() {
+                document.querySelectorAll('.style-btn[data-style-id]').forEach(btn => {
+                    btn.classList.toggle('active', btn.dataset.styleId === currentStyleId);
+                });
+            }
+
+            function updateColorButtons() {
+                document.querySelectorAll('.color-btn[data-scheme-id]').forEach(btn => {
+                    btn.classList.toggle('active', btn.dataset.schemeId === currentColorScheme);
+                });
+            }
+
+            function startSpin() {
+                if (!viewer || !viewerInitialized) return;
+                viewer.spin('y', 0.15);
+                isSpinning = true;
+                toggleSpin.classList.add('on');
+            }
+
+            function stopSpin() {
+                if (!viewer || !viewerInitialized) return;
+                viewer.spin(false);
+                isSpinning = false;
+                toggleSpin.classList.remove('on');
+            }
+
+            function toggleSpinHandler() {
+                if (isSpinning) stopSpin();
+                else startSpin();
+            }
+
+            function updateStatusBar(moleculeData) {
+                if (!moleculeData) {
+                    statusMolecule.textContent = '未加载';
+                    statusFormula.textContent = '';
+                    return;
+                }
+                statusMolecule.textContent = moleculeData.name || '未知分子';
+                statusFormula.textContent = moleculeData.formula || '';
+            }
+
+            function updateMoleculeGrid(activeId) {
+                document.querySelectorAll('.molecule-card').forEach(card => {
+                    card.classList.toggle('active', card.dataset.molId === activeId);
+                });
+            }
+
+            function renderMoleculeGrid() {
+                moleculeGrid.innerHTML = '';
+                presetMolecules.forEach(mol => {
+                    const card = document.createElement('div');
+                    card.className = 'molecule-card';
+                    card.dataset.molId = mol.id;
+                    card.innerHTML = `
+                    <span class="mol-type">${mol.type}</span>
+                    <div class="mol-formula">${mol.formula}</div>
+                    <div class="mol-name">${mol.name}</div>
+                  `;
+                    card.addEventListener('click', () => loadMolecule(mol));
+                    card.title = mol.description || mol.name;
+                    moleculeGrid.appendChild(card);
+                });
+            }
+
+            function renderStyleOptions() {
+                styleOptions.innerHTML = '';
+                styleConfigs.forEach(config => {
+                    const btn = document.createElement('button');
+                    btn.className = 'style-btn' + (config.id === currentStyleId ? ' active' : '');
+                    btn.dataset.styleId = config.id;
+                    btn.innerHTML = `<span class="dot"></span>${config.icon} ${config.label}`;
+                    btn.addEventListener('click', () => switchStyle(config.id));
+                    styleOptions.appendChild(btn);
+                });
+            }
+
+            function renderColorOptions() {
+                colorOptions.innerHTML = '';
+                colorSchemes.forEach(scheme => {
+                    const btn = document.createElement('button');
+                    btn.className = 'color-btn' + (scheme.id === currentColorScheme ? ' active' : '');
+                    btn.dataset.schemeId = scheme.id;
+                    btn.innerHTML = `<span class="color-swatch" style="background:${scheme.swatch};"></span>${scheme.label}`;
+                    btn.addEventListener('click', () => switchColorScheme(scheme.id));
+                    colorOptions.appendChild(btn);
+                });
+            }
+
+            function resetView() {
+                if (!viewer || !viewerInitialized) return;
+                viewer.zoomTo();
+                viewer.render();
+            }
+
+            function takeScreenshot() {
+                if (!viewer || !viewerInitialized) return;
+                try {
+                    const dataURI = viewer.pngURI();
+                    const link = document.createElement('a');
+                    link.download = 'molecule_' + (currentMolecule?.id || 'view') + '.png';
+                    link.href = dataURI;
+                    link.click();
+                } catch (e) {
+                    console.error('截图失败:', e);
+                    showError('截图功能不可用');
+                }
+            }
+
+            function toggleSidebar() {
+                sidebar.classList.toggle('open');
+                sidebarOverlay.classList.toggle('open');
+            }
+
+            function closeSidebar() {
+                sidebar.classList.remove('open');
+                sidebarOverlay.classList.remove('open');
+            }
+
+            function handleResize() {
+                if (viewer && viewerInitialized) {
+                    viewer.resize();
+                    viewer.render();
+                }
+            }
+
+            function handleKeyDown(e) {
+                if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+                switch (e.key.toLowerCase()) {
+                    case 'r':
+                        e.preventDefault();
+                        resetView();
+                        break;
+                    case ' ':
+                        e.preventDefault();
+                        toggleSpinHandler();
+                        break;
+                    case 's':
+                        e.preventDefault();
+                        takeScreenshot();
+                        break;
+                    case '1': switchStyle('stick'); break;
+                    case '2': switchStyle('sphere'); break;
+                    case '3': switchStyle('line'); break;
+                    case '4': switchStyle('cartoon'); break;
+                    case '5': switchStyle('ballstick'); break;
+                    case '6': switchStyle('surface'); break;
+                }
+            }
+
+            function bindEvents() {
+                sidebarToggle.addEventListener('click', toggleSidebar);
+                sidebarOverlay.addEventListener('click', closeSidebar);
+
+                searchBtn.addEventListener('click', () => {
+                    const name = searchInput.value.trim();
+                    if (name) searchMoleculeByName(name);
+                });
+                searchInput.addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter') {
+                        const name = searchInput.value.trim();
+                        if (name) searchMoleculeByName(name);
+                    }
+                });
+
+                toggleSpin.addEventListener('click', toggleSpinHandler);
+                toggleHydrogen.addEventListener('click', () => {
+                    showHydrogen = !showHydrogen;
+                    toggleHydrogen.classList.toggle('on', showHydrogen);
+                    applyStyle();
+                });
+
+                btnReset.addEventListener('click', resetView);
+                btnScreenshot.addEventListener('click', takeScreenshot);
+
+                document.addEventListener('keydown', handleKeyDown);
+                window.addEventListener('resize', handleResize);
+
+                viewerContainer.addEventListener('click', () => {
+                    if (window.innerWidth <= 768) closeSidebar();
+                });
+            }
+
+            function init() {
+                renderMoleculeGrid();
+                renderStyleOptions();
+                renderColorOptions();
+                bindEvents();
+
+                setTimeout(() => {
+                    initViewer();
+                    const waterMolecule = presetMolecules.find(m => m.id === 'water');
+                    if (waterMolecule) loadMolecule(waterMolecule);
+                }, 100);
+
+                if (typeof $3Dmol === 'undefined') {
+                    console.warn('3Dmol.js 尚未加载，尝试重新加载...');
+                    const script = document.createElement('script');
+                    script.src = 'https://cdn.jsdelivr.net/npm/3dmol@2.0.3/build/3Dmol-min.js';
+                    script.onload = () => {
+                        initViewer();
+                        const waterMolecule = presetMolecules.find(m => m.id === 'water');
+                        if (waterMolecule) loadMolecule(waterMolecule);
+                    };
+                    script.onerror = () => showError('3Dmol.js 加载失败，请检查网络连接');
+                    document.head.appendChild(script);
+                }
+            }
+
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', init);
+            } else {
+                init();
+            }
+        })();
+    </script>
+</body>
+</html>
